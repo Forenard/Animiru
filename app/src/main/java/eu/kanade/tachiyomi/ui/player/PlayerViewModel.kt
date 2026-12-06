@@ -117,6 +117,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -359,6 +360,12 @@ class PlayerViewModel(
     private var httpServer: HttpServer? = null
     private var timerJob: Job? = null
     private var getHosterVideoLinksJob: Job? = null
+
+    /** loadfileまでの処理。前の話の読み込みが遅れて届き、新しい話を上書きしないよう1つだけにする */
+    private var setVideoJob: Job? = null
+
+    /** 話の切り替え。素早く切り替えたとき、古い切り替えが後から動画リストを読み込まないよう1つだけにする */
+    private var changeEpisodeJob: Job? = null
     private var episodeToDownload: Download? = null
     private var currentHosterList: List<Hoster>? = null
     private var thumbnailFetchJob: Job? = null
@@ -1507,6 +1514,7 @@ class PlayerViewModel(
 
     fun cancelHosterVideoLinksJob() {
         getHosterVideoLinksJob?.cancel()
+        setVideoJob?.cancel()
     }
 
     fun loadHosters(hosterList: List<Hoster>, hosterIndex: Int, videoIndex: Int) {
@@ -1759,7 +1767,8 @@ class PlayerViewModel(
             "$option=\"$value\""
         }
 
-        if (torrentPreferences.torrServerEnable.get() && isTorrent(video)) {
+        setVideoJob?.cancel()
+        setVideoJob = if (torrentPreferences.torrServerEnable.get() && isTorrent(video)) {
             viewModelScope.launch(Dispatchers.IO) {
                 TorrentServerService.start(context)
                 torrentLinkHandler(video.videoUrl, video.videoTitle, videoOptions)
@@ -1784,9 +1793,11 @@ class PlayerViewModel(
                     updateStateData { it.copy(currentVideo = newVideo) }
                 }
 
+                val url = dashToEdl(videoUrl, video, httpSource) ?: parseVideoUrl(videoUrl)!!
+                ensureActive()
                 mpvCommand(
                     "loadfile",
-                    dashToEdl(videoUrl, video, httpSource) ?: parseVideoUrl(videoUrl)!!,
+                    url,
                     "replace",
                     "0",
                     videoOptions,
@@ -2572,7 +2583,8 @@ class PlayerViewModel(
         thumbnailFetchJob?.cancel()
         lastThumbnailFetch = 0L
 
-        viewModelScope.launch {
+        changeEpisodeJob?.cancel()
+        changeEpisodeJob = viewModelScope.launch {
             val switchMethod = loadEpisode(episodeId)
             updateUiData { it.copy(isLoadingHosters = false) }
 
