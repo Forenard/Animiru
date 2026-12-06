@@ -74,6 +74,7 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.storage.service.StoragePreferences
+import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
 
 @DependencyGraph(
@@ -174,6 +175,7 @@ interface AppGraph : ViewModelGraph {
     val getAnime: GetAnime
     val externalIntents: ExternalIntents
     val brightnessManager: BrightnessManager
+    val getTracks: GetTracks
     // <-- AM
 
     @DependencyGraph.Factory

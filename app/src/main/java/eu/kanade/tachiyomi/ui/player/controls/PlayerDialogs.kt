@@ -23,7 +23,8 @@ fun PlayerDialogs(
     onDismissRequest: () -> Unit,
 ) {
     when (dialogShown) {
-        Dialogs.None -> {}
+        // NcOverlayはコントローラーを持つPlayerScreenで描く
+        Dialogs.None, Dialogs.NcOverlay -> {}
         Dialogs.EpisodeList -> {
             EpisodeListDialog(
                 displayMode = episodeDisplayMode,

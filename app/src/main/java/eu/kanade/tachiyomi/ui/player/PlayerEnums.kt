@@ -25,6 +25,7 @@ enum class Panels {
 sealed interface Dialogs {
     data object None : Dialogs
     data object EpisodeList : Dialogs
+    data object NcOverlay : Dialogs
     data class IntegerPicker(
         val defaultValue: Int,
         val minValue: Int,

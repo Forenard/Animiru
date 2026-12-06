@@ -31,6 +31,7 @@ import animiru.domain.player.model.SubtitleJustification
 import animiru.domain.player.model.SubtitlesBorderStyle
 import animiru.domain.player.model.VideoFilters
 import animiru.domain.player.service.SubtitleAssOverride
+import animiru.feature.ncoverlay.NcOverlayLayer
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import eu.kanade.presentation.theme.playerRippleConfiguration
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel.PlayerEvent
@@ -231,6 +232,8 @@ fun PlayerScreen(
                 mpv = viewModel.mpv,
                 videoOutput = viewModel.videoOutput,
             )
+
+            NcOverlayLayer(viewModel = viewModel)
 
             val zoomEnabled by gesturePreferences.gestureZoom.collectAsState()
             val panEnabled by gesturePreferences.gesturePan.collectAsState()

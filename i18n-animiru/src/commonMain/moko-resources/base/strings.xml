@@ -202,4 +202,15 @@
     <string name="pref_tracking_sync_enhanced">Sync progress from enhanced trackers</string>
     <string name="pref_smart_sync_tracker">Smart sync seasons</string>
     <string name="pref_smart_sync_tracker_summary">Skip completed items and stop at entry in progress</string>
+
+    <!-- NCOverlay -->
+    <string name="ncoverlay_title">Niconico comments</string>
+    <string name="ncoverlay_show">Show comments</string>
+    <string name="ncoverlay_query">Title (saved for this anime)</string>
+    <string name="ncoverlay_search">Search</string>
+    <string name="ncoverlay_load">Load selected</string>
+    <string name="ncoverlay_no_results">No matching videos</string>
+    <string name="ncoverlay_loaded">%1$d comments loaded</string>
+    <string name="ncoverlay_opacity">Opacity: %1$d%%</string>
+    <string name="ncoverlay_offset">Offset: %1$ds</string>
 </resources>

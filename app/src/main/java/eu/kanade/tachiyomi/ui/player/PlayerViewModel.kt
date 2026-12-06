@@ -615,6 +615,9 @@ class PlayerViewModel(
             is PlayerEvent.SetSheet -> {
                 setSheet(event.sheet)
             }
+            is PlayerEvent.SetDialog -> {
+                setDialog(event.dialog)
+            }
             is PlayerEvent.ShowBrightnessSlider -> {
                 displayBrightnessSlider(event.show)
             }
@@ -4052,6 +4055,7 @@ class PlayerViewModel(
         data class SetAutoPlay(val value: Boolean) : PlayerEvent
         data class SetPanel(val panel: Panels) : PlayerEvent
         data class SetSheet(val sheet: Sheets) : PlayerEvent
+        data class SetDialog(val dialog: Dialogs) : PlayerEvent
         data class ShowBrightnessSlider(val show: Boolean) : PlayerEvent
         data object ShowEpisodeDialog : PlayerEvent
         data class ShowPlayerUpdate(val update: PlayerUpdates) : PlayerEvent

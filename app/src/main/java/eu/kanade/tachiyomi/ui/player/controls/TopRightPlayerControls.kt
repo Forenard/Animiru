@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.ui.player.controls.components.ControlsButton
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.MusicNote
+import mihon.icons.materialsymbols.rounded.Notes
 import mihon.icons.materialsymbols.roundedfilled.HighQuality
 import mihon.icons.materialsymbols.roundedfilled.Subtitles
 import tachiyomi.presentation.core.components.material.padding
@@ -52,6 +53,9 @@ fun TopRightPlayerControls(
     // video
     onQualityClick: () -> Unit,
     isEpisodeOnline: Boolean?,
+
+    // niconico comments
+    onNcOverlayClick: () -> Unit,
 
     // more
     onMoreClick: () -> Unit,
@@ -91,6 +95,11 @@ fun TopRightPlayerControls(
                 horizontalSpacing = MaterialTheme.padding.mediumSmall,
             )
         }
+        ControlsButton(
+            icon = MaterialSymbols.Rounded.Notes,
+            onClick = onNcOverlayClick,
+            horizontalSpacing = MaterialTheme.padding.mediumSmall,
+        )
         ControlsButton(
             icon = MaterialSymbols.Rounded.MoreVert,
             onClick = onMoreClick,

@@ -12,7 +12,7 @@ import tachiyomi.core.common.preference.getEnum
 @Inject
 @SingleIn(AppScope::class)
 class PlayerPreferences(
-    preferenceStore: PreferenceStore,
+    private val preferenceStore: PreferenceStore,
 ) {
     val preserveWatchingPosition: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_preserve_watching_position",
@@ -37,6 +37,15 @@ class PlayerPreferences(
     val playerBrightnessValue: Preference<Float> = preferenceStore.getFloat("player_brightness_value", -1.0F)
     val rememberPlayerVolume: Preference<Boolean> = preferenceStore.getBoolean("pref_remember_volume", false)
     val playerVolumeValue: Preference<Int> = preferenceStore.getInt("player_volume_value_v2", -1)
+
+    // NCOverlay
+
+    val ncOverlayEnabled: Preference<Boolean> = preferenceStore.getBoolean("pref_ncoverlay_enabled", false)
+    val ncOverlayOpacity: Preference<Float> = preferenceStore.getFloat("pref_ncoverlay_opacity", 1F)
+
+    /** ニコニコ検索に使う作品名 (作品ごとに手で直した値) */
+    fun ncOverlayTitle(animeId: Long): Preference<String> =
+        preferenceStore.getString("pref_ncoverlay_title_$animeId", "")
 
     // Hoster
 

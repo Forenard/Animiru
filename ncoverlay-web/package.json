@@ -1,0 +1,16 @@
+{
+  "name": "animiru-ncoverlay-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --format=iife --target=chrome90 --minify --outfile=../app/src/main/assets/ncoverlay/main.js"
+  },
+  "dependencies": {
+    "@midra/nco-utils": "1.4.8",
+    "@xpadev-net/niconicomments": "^0.4.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
