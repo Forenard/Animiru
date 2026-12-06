@@ -39,12 +39,13 @@ function vpos() {
   return Math.max(baseVpos + elapsed - offsetSec * 100, 0)
 }
 
-// 発熱を抑えるため30fpsに制限する (NCOverlayにも同じ設定がある)
-const FRAME_MS = 1000 / 30
+// 高リフレッシュレートの画面で描きすぎないよう60fpsに抑える (NCOverlayにも同じ設定がある)
+const FRAME_MS = 1000 / 60
 let lastFrame = 0
 
 function loop(now: number) {
-  if (now - lastFrame >= FRAME_MS) {
+  // rAFの間隔は揺れるので、ちょうどFRAME_MSで判定すると1フレームおきに落ちる
+  if (now - lastFrame >= FRAME_MS - 2) {
     lastFrame = now
     nc?.drawCanvas(vpos())
   }
@@ -107,10 +108,14 @@ Object.assign(window, {
     load,
     clear: dispose,
     sync(timeSec: number, isPlaying: boolean, speed: number) {
+      const wasPlaying = playing
+      // 再生が続いているときの毎秒の同期で基準を置き直すと、届くまでの遅れの分だけコメントが飛ぶ。
+      // ずれが0.2秒未満なら補間を続ける
+      const drift = Math.abs(baseVpos + ((performance.now() - baseTs) * rate) / 10 - timeSec * 100)
+      if (isPlaying && wasPlaying && speed === rate && drift < 20) return
       baseVpos = timeSec * 100
       baseTs = performance.now()
       rate = speed
-      const wasPlaying = playing
       playing = isPlaying
       if (isPlaying && !wasPlaying) requestAnimationFrame(loop)
       else if (!isPlaying) nc?.drawCanvas(vpos())
