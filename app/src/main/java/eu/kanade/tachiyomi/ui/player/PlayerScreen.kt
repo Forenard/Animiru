@@ -330,7 +330,7 @@ fun PlayerScreen(
                     sheetShown = uiData.sheetShown,
                     subtitles = subtitles,
                     onAddSubtitle = viewModel::addSubtitle,
-                    onSelectSubtitle = viewModel::selectSub,
+                    onSelectSubtitle = viewModel::selectSubByUser,
                     audioTracks = audioTracks,
                     onAddAudio = viewModel::addAudio,
                     onSelectAudio = viewModel::selectAudio,

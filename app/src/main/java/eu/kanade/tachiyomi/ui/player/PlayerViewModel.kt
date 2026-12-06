@@ -1279,6 +1279,7 @@ class PlayerViewModel(
             val subtitleTracks = codecInformation.tracks.filter { it.type == "subtitle" } + externalSubtitleTracks
             val audioTracks = codecInformation.tracks.filter { it.type == "audio" } + externalAudioTracks
             val preferredSubtitle = trackSelect.getPreferredTrackIndex(subtitleTracks, subtitle = true)
+                .takeIf { subtitlePreferences.subtitlesEnabled.get() }
             val preferredAudio = trackSelect.getPreferredTrackIndex(audioTracks, subtitle = false)
 
             val chapters = ChapterUtils.mergeChapters(
@@ -2254,7 +2255,7 @@ class PlayerViewModel(
         val preferredSubtitle = trackSelect.getPreferredTrackIndex(
             tracks = embeddedSubs.map { MpvVideoTrack.Internal(it) } + externalSubs,
             subtitle = true,
-        )
+        ).takeIf { subtitlePreferences.subtitlesEnabled.get() }
         if (preferredSubtitle == null) {
             updateStateData { it.copy(hasLoadedSubs = true) }
         } else {
@@ -2303,6 +2304,14 @@ class PlayerViewModel(
         } else {
             mpvCommand("sub-add", path, "cached", name)
         }
+    }
+
+    /** 字幕シートからの選択。オン/オフを次の話にも引き継ぐ */
+    fun selectSubByUser(track: MpvVideoTrack) {
+        selectSub(track)
+        // 未読み込みの外部字幕はsub-addで非同期に選ばれるので、その場合もオンとみなす
+        val pending = track is MpvVideoTrack.External && track.id == null
+        subtitlePreferences.subtitlesEnabled.set(pending || mpv.getPropertyInt("sid") != null)
     }
 
     fun selectSub(track: MpvVideoTrack) {

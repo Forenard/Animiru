@@ -24,6 +24,9 @@ class SubtitlePreferences(
     val subtitleBlackBars: Preference<Boolean> = preferenceStore.getBoolean("pref_subtitle_black_bars", false)
     val subtitleSystemFonts: Preference<Boolean> = preferenceStore.getBoolean("pref_subtitle_system_fonts", false)
 
+    /** 最後に字幕シートで選んだオン/オフ。最初はオフ */
+    val subtitlesEnabled: Preference<Boolean> = preferenceStore.getBoolean("pref_subtitles_enabled", false)
+
     // Non-preferences
 
     val screenshotSubtitles: Preference<Boolean> = preferenceStore.getBoolean("pref_screenshot_subtitles", false)
