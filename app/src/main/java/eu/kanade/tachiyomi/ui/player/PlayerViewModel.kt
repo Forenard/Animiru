@@ -1793,14 +1793,15 @@ class PlayerViewModel(
                     updateStateData { it.copy(currentVideo = newVideo) }
                 }
 
-                val url = dashToEdl(videoUrl, video, httpSource) ?: parseVideoUrl(videoUrl)!!
+                val edl = dashToEdl(videoUrl, video, httpSource)
                 ensureActive()
                 mpvCommand(
                     "loadfile",
-                    url,
+                    edl ?: parseVideoUrl(videoUrl)!!,
                     "replace",
                     "0",
-                    videoOptions,
+                    // EDLのセグメントでは、キャッシュ範囲の結合がつなぎ目を誤り、再生位置が範囲の終わりへ飛ぶ
+                    if (edl != null) "$videoOptions,demuxer-seekable-cache=\"no\"" else videoOptions,
                 )
             }
         }
