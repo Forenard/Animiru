@@ -30,6 +30,7 @@ import animiru.domain.player.service.GesturePreferences
 import animiru.domain.player.service.PlayerPreferences
 import animiru.domain.player.service.SubtitlePreferences
 import animiru.feature.cast.CastProxyServerService
+import animiru.feature.dash.DashEdl
 import aniyomi.core.common.torrent.TorrentPreferences
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
@@ -73,6 +74,8 @@ import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
+import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.cast.CastDialog
 import eu.kanade.tachiyomi.ui.player.cast.CastSheet
@@ -1748,7 +1751,8 @@ class PlayerViewModel(
         // We handle selecting these in the viewmodel
         val mpvOpts = listOf(
             Pair("sid", "no"),
-            Pair("aid", "no"),
+            // "no"で開くとFFmpegのDASHで再開位置へのシークが終わらない (dashdec 2026-12-06の修正前)
+            Pair("aid", "auto"),
             Pair("vid", "auto"),
         )
         val videoOptions = (video.mpvArgs + mpvOpts).joinToString(",") { (option, value) ->
@@ -1782,7 +1786,7 @@ class PlayerViewModel(
 
                 mpvCommand(
                     "loadfile",
-                    parseVideoUrl(videoUrl)!!,
+                    dashToEdl(videoUrl, video, httpSource) ?: parseVideoUrl(videoUrl)!!,
                     "replace",
                     "0",
                     videoOptions,
@@ -1870,6 +1874,15 @@ class PlayerViewModel(
                 logcat(LogPriority.ERROR, e) { "Failed to fetch thumbnails" }
             }
         }
+    }
+
+    /** FFmpegのdashdecを避けて、MPDをmpvのEDLで再生する (DashEdl参照) */
+    private suspend fun dashToEdl(url: String, video: Video, source: AnimeHttpSource?): String? {
+        if (source == null || !url.substringBefore('?').endsWith(".mpd")) return null
+        val mpd = runCatching {
+            source.client.newCall(GET(url, video.headers ?: source.headers)).awaitSuccess().body.string()
+        }.getOrNull() ?: return null
+        return DashEdl.fromMpd(mpd, url)
     }
 
     private fun parseVideoUrl(videoUrl: String?): String? {
