@@ -28,6 +28,7 @@ import okio.Throttler
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 data class DownloadFragment(
@@ -120,16 +121,25 @@ class HttpDownloader {
             }
             emit(file)
         }
-            // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
-            .retryWhen { _, attempt ->
-                if (attempt < 3) {
-                    delay((2L shl attempt.toInt()).seconds)
-                    true
-                } else {
-                    false
-                }
+            .retryWhen { cause, attempt ->
+                val wait = retryDelay(cause, attempt) ?: return@retryWhen false
+                delay(wait)
+                true
             }
             .first()
+    }
+
+    companion object {
+        /**
+         * Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
+         * HTTP 429 gets more attempts with waits capped at 60 seconds, because a CDN's origin can keep
+         * rate limiting cache misses for longer than 14 seconds while the cached fragments still arrive fast.
+         */
+        internal fun retryDelay(cause: Throwable, attempt: Long): Duration? {
+            val rateLimited = (cause as? HttpException)?.code == 429
+            if (attempt >= if (rateLimited) 8 else 3) return null
+            return (2L shl attempt.toInt()).coerceAtMost(60).seconds
+        }
     }
 
     suspend fun downloadPlaylist(
