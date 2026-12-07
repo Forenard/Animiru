@@ -210,6 +210,7 @@
     <string name="ncoverlay_search">Search</string>
     <string name="ncoverlay_load">Load selected</string>
     <string name="ncoverlay_no_results">No matching videos</string>
+    <string name="ncoverlay_network_error">Could not reach Niconico. Check your connection and search again</string>
     <string name="ncoverlay_loaded">%1$d comments loaded</string>
     <string name="ncoverlay_opacity">Opacity: %1$d%%</string>
     <string name="ncoverlay_offset">Offset: %1$ds</string>

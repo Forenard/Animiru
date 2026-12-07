@@ -74,7 +74,12 @@ fun NcOverlayDialog(
             if (controller.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
             if (controller.results.isEmpty() && !controller.busy) {
-                Text(stringResource(AMMR.strings.ncoverlay_no_results))
+                val message = if (controller.searchFailed) {
+                    AMMR.strings.ncoverlay_network_error
+                } else {
+                    AMMR.strings.ncoverlay_no_results
+                }
+                Text(stringResource(message))
             }
             LazyColumn(Modifier.heightIn(max = 240.dp)) {
                 items(controller.results, key = { it.id }) { video ->

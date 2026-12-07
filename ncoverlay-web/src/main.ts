@@ -33,6 +33,11 @@ let baseTs = 0
 let rate = 1
 let playing = false
 let offsetSec = 0
+let looping = false
+// clear()のたびに進む。話が変わったあとに届いた前の話の検索・読み込み結果を捨てる
+let epoch = 0
+// load()のたびに進む。後から始めた読み込みだけを使う
+let loadSeq = 0
 
 function vpos() {
   const elapsed = playing ? ((performance.now() - baseTs) * rate) / 10 : 0
@@ -50,6 +55,14 @@ function loop(now: number) {
     nc?.drawCanvas(vpos())
   }
   if (playing) requestAnimationFrame(loop)
+  else looping = false
+}
+
+function startLoop() {
+  // 停止の合図のあとループが止まる前に再生の合図が来ても、2本目を始めない
+  if (looping) return
+  looping = true
+  requestAnimationFrame(loop)
 }
 
 function dispose() {
@@ -59,6 +72,7 @@ function dispose() {
 }
 
 async function search(title: string, duration: number) {
+  const my = epoch
   try {
     const r = await ncoSearch.niconico({
       input: title,
@@ -72,13 +86,15 @@ async function search(title: string, duration: number) {
       comments: v.commentCounter ?? 0,
       length: v.lengthSeconds ?? 0,
     }))
-    NcoBridge.onSearchResult(JSON.stringify(list))
+    if (my === epoch) NcoBridge.onSearchResult(JSON.stringify(list))
   } catch (e) {
-    NcoBridge.onSearchResult('[]')
+    if (my === epoch) NcoBridge.onSearchResult('[]')
   }
 }
 
 async function load(ids: string[]) {
+  const myEpoch = epoch
+  const mySeq = ++loadSeq
   const all = []
   for (const id of ids) {
     const w = await watch(id, 'omit')
@@ -92,6 +108,7 @@ async function load(ids: string[]) {
     const data = await threads(w)
     if (data) all.push(...data.threads)
   }
+  if (myEpoch !== epoch || mySeq !== loadSeq) return
   dispose()
   // NCOverlayと同じく、破棄済みインスタンスが触ったcanvasは使い回さない
   const fresh = canvas.cloneNode() as HTMLCanvasElement
@@ -106,7 +123,10 @@ Object.assign(window, {
   nco: {
     search,
     load,
-    clear: dispose,
+    clear() {
+      epoch++
+      dispose()
+    },
     sync(timeSec: number, isPlaying: boolean, speed: number) {
       const wasPlaying = playing
       // 再生が続いているときの毎秒の同期で基準を置き直すと、届くまでの遅れの分だけコメントが飛ぶ。
@@ -117,8 +137,8 @@ Object.assign(window, {
       baseTs = performance.now()
       rate = speed
       playing = isPlaying
-      if (isPlaying && !wasPlaying) requestAnimationFrame(loop)
-      else if (!isPlaying) nc?.drawCanvas(vpos())
+      if (isPlaying) startLoop()
+      else nc?.drawCanvas(vpos())
     },
     setOffset(sec: number) {
       offsetSec = sec

@@ -7,12 +7,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.tachiyomi.ui.player.Dialogs
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
+import kotlinx.coroutines.flow.first
 import mihon.app.di.appGraph
 import tachiyomi.presentation.core.util.collectAsState
 
@@ -44,12 +47,16 @@ fun NcOverlayLayer(viewModel: PlayerViewModel) {
     val anime = stateData.currentAnime
     val episode = stateData.currentEpisode
 
-    // 話が変わったときだけ。表示の切り替えでは検索し直さない
-    LaunchedEffect(episode?.id, duration) {
-        val sec = duration ?: 0
-        if (anime == null || episode == null || sec <= 0) return@LaunchedEffect
+    val currentEnabled by rememberUpdatedState(enabled)
+    // 話が変わった直後のdurationは前の話のものなので、新しい話を読み込み終えるまで使わない
+    val currentDuration by rememberUpdatedState(duration.takeUnless { uiData.isLoadingEpisode })
+
+    // 話が変わったときだけ。表示の切り替えや、シークで開き直したときの長さの変化では検索し直さない
+    LaunchedEffect(episode?.id) {
+        if (anime == null || episode == null) return@LaunchedEffect
+        val sec = snapshotFlow { currentDuration }.first { (it ?: 0) > 0 }!!
         val number = episode.episodeNumber.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
-        controller.onEpisode(anime.id, anime.title, number, sec, autoSearch = enabled)
+        controller.onEpisode(anime.id, anime.title, number, sec, autoSearch = currentEnabled)
     }
     LaunchedEffect(enabled) {
         if (enabled) controller.onEnabled()
@@ -73,7 +80,12 @@ fun NcOverlayLayer(viewModel: PlayerViewModel) {
         )
     }
 
-    if (uiData.dialogShown == Dialogs.NcOverlay) {
+    val dialogShown = uiData.dialogShown == Dialogs.NcOverlay
+    LaunchedEffect(dialogShown) {
+        if (dialogShown) controller.onDialogShown()
+    }
+
+    if (dialogShown) {
         NcOverlayDialog(
             controller = controller,
             enabled = enabled,

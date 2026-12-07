@@ -47,10 +47,24 @@ class NcOverlayController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pageReady = false
     private val pendingJs = mutableListOf<String>()
-    private var episodeJob: Job? = null
+    private var destroyed = false
 
     private var animeId = -1L
+    private var sourceTitle = ""
     private var durationSec = 0
+
+    /** onEpisodeのたびに進む。前の話のために始めた検索を、話が変わったあとに走らせない */
+    @Volatile
+    private var generation = 0
+    private var titleJob: Job? = null
+    private var pendingAutoSearch = false
+
+    /** 自動で決めた作品名。手で書き換えたかの判定に使う */
+    private var resolvedTitle = ""
+
+    /** 検索中に通信が失敗したか。オフラインなどで「一致なし」と区別する */
+    @Volatile
+    private var fetchFailed = false
 
     /** ニコニコの検索に使う作品名 (話数は含まない) */
     var title by mutableStateOf("")
@@ -59,6 +73,8 @@ class NcOverlayController(
     var results by mutableStateOf<List<NcVideo>>(emptyList())
         private set
     var busy by mutableStateOf(false)
+        private set
+    var searchFailed by mutableStateOf(false)
         private set
 
     /** null: 未読み込み */
@@ -98,49 +114,78 @@ class NcOverlayController(
     /** WebViewの生成・操作はメインスレッドに限る */
     private fun js(script: String) {
         mainHandler.post {
+            if (destroyed) return@post
             if (pageReady) webView.evaluateJavascript(script, null) else pendingJs += script
         }
     }
 
     /**
-     * 話が変わったときに1回だけ呼ぶ。作品名を決め、autoSearchなら見つかった動画をすべて読み込む。
+     * 話が変わったときに1回だけ呼ぶ。autoSearchなら作品名を決め、見つかった動画をすべて読み込む。
      */
     fun onEpisode(animeId: Long, sourceTitle: String, episodeNumber: String, durationSec: Int, autoSearch: Boolean) {
+        generation++
         this.animeId = animeId
+        this.sourceTitle = sourceTitle
         this.durationSec = durationSec
         this.episodeNumber = episodeNumber
+        title = ""
+        resolvedTitle = ""
         results = emptyList()
+        busy = false
+        searchFailed = false
         clear()
-        pendingAutoSearch = !autoSearch
-        episodeJob?.cancel()
-        episodeJob = scope.launch {
-            title = resolveTitle(animeId, sourceTitle)
-            if (autoSearch) search(autoLoad = true)
-        }
+        titleJob?.cancel()
+        titleJob = null
+        pendingAutoSearch = true
+        if (autoSearch) onEnabled()
     }
 
-    private var pendingAutoSearch = false
-
-    /** 非表示のまま始まった話で表示をオンにしたら、その話の自動検索を1回だけ行う */
+    /** 表示をオンにしたとき。その話の自動検索がまだなら1回だけ行う */
     fun onEnabled() {
-        if (!pendingAutoSearch) return
+        if (!pendingAutoSearch || animeId == -1L) return
         pendingAutoSearch = false
-        val job = episodeJob
+        val gen = generation
+        val job = resolveTitleOnce()
         scope.launch {
-            job?.join()
-            search(autoLoad = true)
+            job.join()
+            if (gen == generation) search(autoLoad = true)
         }
     }
 
-    /** 保存済みの作品名 → AniListの日本語タイトル → ソースの作品名 の順に使う */
-    private suspend fun resolveTitle(animeId: Long, sourceTitle: String): String {
-        prefs.ncOverlayTitle(animeId).get().takeIf { it.isNotBlank() }?.let { return it }
+    /** ダイアログを開いたとき。入力欄に出す作品名を用意する */
+    fun onDialogShown() {
+        if (animeId != -1L) resolveTitleOnce()
+    }
+
+    /** 作品名は使うときに初めて決める。機能を使わない人の作品名をAniListへ送らない */
+    private fun resolveTitleOnce(): Job {
+        titleJob?.let { return it }
+        val gen = generation
+        val id = animeId
+        val source = sourceTitle
+        return scope.launch {
+            val resolved = resolveTitle(id, source)
+            if (gen != generation) return@launch
+            title = resolved ?: source
+            resolvedTitle = title
+            // オフラインなどで決められなかったときは覚えず、次に使うときに決め直す
+            if (resolved == null) titleJob = null
+        }.also { titleJob = it }
+    }
+
+    /**
+     * 保存済みの作品名 → AniListの日本語タイトル → ソースの作品名 の順に使う。
+     * AniListに問い合わせられなかったときはnull。
+     */
+    private suspend fun resolveTitle(animeId: Long, sourceTitle: String): String? {
+        // ソースの作品名と同じ値は、以前の版が自動で決めた値を保存してしまったものなので使わない
+        prefs.ncOverlayTitle(animeId).get().takeIf { it.isNotBlank() && it != sourceTitle }?.let { return it }
         return try {
-            fetchNativeTitle(animeId, sourceTitle)
+            fetchNativeTitle(animeId, sourceTitle) ?: sourceTitle
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             null
-        } ?: sourceTitle
+        }
     }
 
     private suspend fun fetchNativeTitle(animeId: Long, sourceTitle: String): String? {
@@ -155,20 +200,25 @@ class NcOverlayController(
             .url("https://graphql.anilist.co")
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
-        val json = client.newCall(request).execute().use { JSONObject(it.body.string()) }
+        val json = client.newCall(request).execute().use {
+            check(it.isSuccessful) { "AniList HTTP ${it.code}" }
+            JSONObject(it.body.string())
+        }
         return json.optJSONObject("data")?.optJSONObject("Media")?.optJSONObject("title")
             ?.optString("native")?.takeIf { it.isNotBlank() }
     }
 
-    /** 手で検索したときは作品名をこの作品用に保存する */
+    /** 手で書き換えた作品名だけを、この作品用に保存する。自動で決めた値を保存すると、以後決め直せなくなる */
     fun searchManually() {
-        if (animeId != -1L) prefs.ncOverlayTitle(animeId).set(title)
+        if (animeId != -1L && title != resolvedTitle) prefs.ncOverlayTitle(animeId).set(title)
         search(autoLoad = false)
     }
 
     private fun search(autoLoad: Boolean) {
         this.autoLoad = autoLoad
         busy = true
+        searchFailed = false
+        fetchFailed = false
         val query = listOf(title, episodeNumber.takeIf { it.isNotEmpty() }?.let { "#$it" })
             .filterNotNull()
             .joinToString(" ")
@@ -196,6 +246,7 @@ class NcOverlayController(
     }
 
     fun destroy() {
+        destroyed = true
         scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         _webView?.destroy()
@@ -206,7 +257,10 @@ class NcOverlayController(
         fun fetch(id: Int, url: String, method: String, headers: String, body: String?) {
             scope.launch {
                 val (status, text) = runCatching { request(url, method, headers, body) }
-                    .getOrElse { 0 to "" }
+                    .getOrElse {
+                        fetchFailed = true
+                        0 to ""
+                    }
                 js("__ncoResolve($id, $status, ${JSONObject.quote(text)})")
             }
         }
@@ -219,6 +273,7 @@ class NcOverlayController(
                 NcVideo(o.getString("id"), o.getString("title"), o.optInt("comments"))
             }
             busy = false
+            searchFailed = results.isEmpty() && fetchFailed
             if (autoLoad && results.isNotEmpty()) load(results.map { it.id })
         }
 
@@ -232,7 +287,10 @@ class NcOverlayController(
     private fun request(url: String, method: String, headers: String, body: String?): Pair<Int, String> {
         val httpUrl = url.toHttpUrlOrNull()
         // JSからの通信をニコニコのAPIだけに限る
-        require(httpUrl != null && httpUrl.isHttps && httpUrl.host.endsWith("nicovideo.jp")) { "blocked: $url" }
+        val host = httpUrl?.host.orEmpty()
+        require(httpUrl != null && httpUrl.isHttps && (host == "nicovideo.jp" || host.endsWith(".nicovideo.jp"))) {
+            "blocked: $url"
+        }
         val h = JSONObject(headers).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
         val request = Request.Builder()
             .url(httpUrl)

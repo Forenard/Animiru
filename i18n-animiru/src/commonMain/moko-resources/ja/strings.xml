@@ -6,6 +6,7 @@
     <string name="ncoverlay_search">検索</string>
     <string name="ncoverlay_load">選んだ動画を読み込む</string>
     <string name="ncoverlay_no_results">一致する動画がありません</string>
+    <string name="ncoverlay_network_error">ニコニコに接続できませんでした。通信状態を確かめて、もう一度検索してください</string>
     <string name="ncoverlay_loaded">%1$d件のコメントを読み込みました</string>
     <string name="ncoverlay_opacity">不透明度: %1$d%%</string>
     <string name="ncoverlay_offset">ずらし: %1$d秒</string>
