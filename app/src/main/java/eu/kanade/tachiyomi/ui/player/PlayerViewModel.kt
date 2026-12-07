@@ -364,6 +364,10 @@ class PlayerViewModel(
     /** loadfileまでの処理。前の話の読み込みが遅れて届き、新しい話を上書きしないよう1つだけにする */
     private var setVideoJob: Job? = null
 
+    /** 今のファイルをDashEdlのEDLで開いたか */
+    @Volatile
+    private var playingEdl = false
+
     /** 話の切り替え。素早く切り替えたとき、古い切り替えが後から動画リストを読み込まないよう1つだけにする */
     private var changeEpisodeJob: Job? = null
     private var episodeToDownload: Download? = null
@@ -1768,6 +1772,7 @@ class PlayerViewModel(
         }
 
         setVideoJob?.cancel()
+        playingEdl = false
         setVideoJob = if (torrentPreferences.torrServerEnable.get() && isTorrent(video)) {
             viewModelScope.launch(Dispatchers.IO) {
                 TorrentServerService.start(context)
@@ -1795,13 +1800,13 @@ class PlayerViewModel(
 
                 val edl = dashToEdl(videoUrl, video, httpSource)
                 ensureActive()
+                playingEdl = edl != null
                 mpvCommand(
                     "loadfile",
                     edl ?: parseVideoUrl(videoUrl)!!,
                     "replace",
                     "0",
-                    // EDLのセグメントでは、キャッシュ範囲の結合がつなぎ目を誤り、再生位置が範囲の終わりへ飛ぶ
-                    if (edl != null) "$videoOptions,demuxer-seekable-cache=\"no\"" else videoOptions,
+                    videoOptions,
                 )
             }
         }
@@ -3251,12 +3256,34 @@ class PlayerViewModel(
         if (showSeekBar) showSeekBar()
     }
 
+    /**
+     * mpvのEDL (!mp4_dash) は読み終えたセグメントを開いたまま残し、シーク後に続くセグメントを
+     * シークし直さない。そのため前に読んだ範囲は空として飛ばされ、再生位置が飛んだりEOFになったりする。
+     * キャッシュの外へシークするときは、その位置から開き直してセグメントを新しく開かせる。
+     * キャッシュの中はmpvがキャッシュから返すので、そのままシークしてよい。
+     */
+    private fun reloadIfUncachedEdl(target: Double): Boolean {
+        if (!playingEdl) return false
+        val ranges = mpv.getPropertyNode("demuxer-cache-state")?.get("seekable-ranges")?.asArray().orEmpty()
+        val cached = ranges.any { target in (it.get("start")?.asDouble() ?: 0.0)..(it.get("end")?.asDouble() ?: 0.0) }
+        if (cached) return false
+
+        updatePlaybackData { it.copy(position = target.toInt()) }
+        if (stateData.value.hasLoadedTracks) clearTracks()
+        setVideo(stateData.value.currentVideo)
+        return true
+    }
+
     fun seekBy(offset: Int) {
+        // 開き直しの最中はtime-posが取れないので、アプリが持っている再生位置を使う
+        val current = mpv.getPropertyDouble("time-pos") ?: playbackData.value.position.toDouble()
+        if (reloadIfUncachedEdl(current + offset)) return
         mpvCommand("seek", offset.toString(), if (smoothSeeking) "relative+exact" else "relative")
     }
 
     fun seekTo(position: Int) {
         if (position !in 0..playbackData.value.duration) return
+        if (reloadIfUncachedEdl(position.toDouble())) return
         mpvCommand("seek", position.toString(), if (smoothSeeking) "absolute" else "absolute+keyframes")
 
         viewModelScope.launch {
