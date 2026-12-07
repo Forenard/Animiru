@@ -1,14 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-  <background android:drawable="@android:color/transparent"/>
+  <!-- 画像の端はほぼ白なので、白い背景の上に全体が見える範囲(中央72dp)で置く -->
+  <background android:drawable="@android:color/white"/>
   <foreground>
     <inset
-        android:drawable="@drawable/ic_launcher_foreground"
-        android:inset="12%" />
+        android:drawable="@drawable/ic_launcher_art"
+        android:inset="16.7%" />
   </foreground>
-  <monochrome>
-    <inset
-        android:drawable="@drawable/ic_ani_monochrome_launcher"
-        android:inset="12%" />
-  </monochrome>
 </adaptive-icon>
